@@ -1,0 +1,287 @@
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+# ============================================================
+# STOP-AND-WAIT ARQ SIMULATION
+# 1000 packets | ER(Percentage) = 5% and 10% | One-way delay = 200 ms
+# ============================================================
+
+NUM_PACKETS = 1000
+ONE_WAY_DELAY = 0.200  # seconds
+RTT = 2 * ONE_WAY_DELAY
+ERROR_RATES = [0.05, 0.10]
+RANDOM_SEED = 42
+
+# Model assumptions:
+# - Independent packet errors
+# - ACKs are error-free
+# - Negligible data and ACK transmission durations
+# - Every attempt consumes one RTT (0.4 seconds)
+# - Failed packets are retransmitted until successful
+
+
+def simulate_stop_and_wait(num_packets, per, seed):
+    rng = np.random.default_rng(seed)
+
+    records = []
+    elapsed_time = 0.0
+    total_attempts = 0
+    retransmissions = 0
+
+    for packet_id in range(num_packets):
+        sequence_number = packet_id % 2
+        attempt_number = 0
+        delivered = False
+
+        while not delivered:
+            attempt_number += 1
+            total_attempts += 1
+
+            if attempt_number > 1:
+                retransmissions += 1
+
+            start_time = elapsed_time
+            elapsed_time += RTT
+
+            # Random packet error
+            error = rng.random() < per
+            delivered = not error
+
+            records.append({
+                "packet_id": packet_id,
+                "sequence_number": sequence_number,
+                "attempt": attempt_number,
+                "start_time": start_time,
+                "end_time": elapsed_time,
+                "error": error,
+                "success": delivered,
+                "cumulative_attempts": total_attempts,
+                "cumulative_retransmissions": retransmissions,
+                "delivered_packets": (
+                    packet_id + 1 if delivered else packet_id
+                )
+            })
+
+    df = pd.DataFrame(records)
+
+    results = {
+        "PER": per,
+        "total_attempts": total_attempts,
+        "retransmissions": retransmissions,
+        "total_time": elapsed_time,
+        "throughput": num_packets / elapsed_time,
+        "attempt_success_rate": num_packets / total_attempts,
+        "theoretical_attempts": num_packets / (1 - per),
+        "theoretical_time": num_packets * RTT / (1 - per),
+        "data": df
+    }
+
+    return results
+
+
+# ============================================================
+# RUN SIMULATIONS
+# ============================================================
+
+results = {}
+
+for i, per in enumerate(ERROR_RATES):
+    results[per] = simulate_stop_and_wait(
+        NUM_PACKETS,
+        per,
+        RANDOM_SEED + i
+    )
+
+
+# ============================================================
+# PRINT NUMERICAL RESULTS
+# ============================================================
+
+print("=" * 72)
+print("STOP-AND-WAIT ARQ SIMULATION RESULTS")
+print("=" * 72)
+
+print(f"Original packets       : {NUM_PACKETS}")
+print(f"One-way delay          : {ONE_WAY_DELAY * 1000:.0f} ms")
+print(f"Round-trip delay       : {RTT * 1000:.0f} ms")
+
+for per, r in results.items():
+    print("\n" + "-" * 72)
+    print(f"PACKET ERROR RATE: {per * 100:.0f}%")
+    print("-" * 72)
+
+    print(f"Successfully delivered : {NUM_PACKETS}")
+    print(f"Total attempts         : {r['total_attempts']}")
+    print(f"Retransmissions        : {r['retransmissions']}")
+    print(f"Total time             : {r['total_time']:.2f} s")
+    print(f"Total time             : {r['total_time']/60:.2f} min")
+    print(f"Throughput             : {r['throughput']:.3f} packets/s")
+    print(f"Attempt success rate   : {r['attempt_success_rate']*100:.2f}%")
+    print(f"Theoretical attempts   : {r['theoretical_attempts']:.2f}")
+    print(f"Theoretical time       : {r['theoretical_time']:.2f} s")
+
+
+# ============================================================
+# GRAPH 1: CUMULATIVE SUCCESSFUL PACKETS VS TIME
+# ============================================================
+
+plt.figure(figsize=(10, 5))
+
+for per, r in results.items():
+    df = r["data"]
+
+    plt.step(
+        np.r_[0, df["end_time"].to_numpy()],
+        np.r_[0, df["delivered_packets"].to_numpy()],
+        where="post",
+        label=f"PER = {per*100:.0f}%"
+    )
+
+plt.xlabel("Time (seconds)")
+plt.ylabel("Successfully Delivered Packets")
+plt.title("Stop-and-Wait ARQ: Packet Delivery Progress")
+plt.grid(True, alpha=0.3)
+plt.legend()
+plt.tight_layout()
+
+
+# ============================================================
+# GRAPH 2: CUMULATIVE RETRANSMISSIONS VS TIME
+# ============================================================
+
+plt.figure(figsize=(10, 5))
+
+for per, r in results.items():
+    df = r["data"]
+
+    plt.step(
+        df["end_time"],
+        df["cumulative_retransmissions"],
+        where="post",
+        label=f"PER = {per*100:.0f}%"
+    )
+
+plt.xlabel("Time (seconds)")
+plt.ylabel("Cumulative Retransmissions")
+plt.title("Stop-and-Wait ARQ: Retransmissions Over Time")
+plt.grid(True, alpha=0.3)
+plt.legend()
+plt.tight_layout()
+
+
+# ============================================================
+# GRAPH 3: TOTAL TRANSMISSIONS COMPARISON
+# ============================================================
+
+labels = ["5% PER", "10% PER"]
+original = [NUM_PACKETS] * len(ERROR_RATES)
+retries = [results[p]["retransmissions"] for p in ERROR_RATES]
+
+x = np.arange(len(labels))
+
+plt.figure(figsize=(8, 5))
+
+plt.bar(x, original, label="Original Packets")
+plt.bar(x, retries, bottom=original, label="Retransmissions")
+
+plt.xticks(x, labels)
+plt.ylabel("Total Transmission Attempts")
+plt.title("Original Packets and Retransmissions")
+plt.legend()
+plt.grid(axis="y", alpha=0.3)
+
+for i, per in enumerate(ERROR_RATES):
+    plt.text(
+        i,
+        results[per]["total_attempts"] + 10,
+        str(results[per]["total_attempts"]),
+        ha="center"
+    )
+
+plt.tight_layout()
+
+
+# ============================================================
+# GRAPH 4: TOTAL TRANSMISSION TIME COMPARISON
+# ============================================================
+
+times = [results[p]["total_time"] for p in ERROR_RATES]
+
+plt.figure(figsize=(8, 5))
+plt.bar(labels, times)
+
+plt.ylabel("Total Time (seconds)")
+plt.title("Stop-and-Wait ARQ: Total Delivery Time")
+plt.grid(axis="y", alpha=0.3)
+
+for i, t in enumerate(times):
+    plt.text(i, t + 2, f"{t:.1f} s", ha="center")
+
+plt.tight_layout()
+
+
+# ============================================================
+# GRAPH 5: PACKET SEQUENCE NUMBERS (FIRST 20 ATTEMPTS)
+# ============================================================
+
+plt.figure(figsize=(11, 5))
+
+for per, r in results.items():
+    df = r["data"].head(20)
+
+    plt.step(
+        np.arange(1, len(df) + 1),
+        df["sequence_number"],
+        where="mid",
+        marker="o",
+        label=f"PER = {per*100:.0f}%"
+    )
+
+plt.xlabel("Transmission Attempt Number")
+plt.ylabel("Sequence Number")
+plt.yticks([0, 1])
+plt.title("Alternating-Bit Sequence Numbers (First 20 Attempts)")
+plt.grid(True, alpha=0.3)
+plt.legend()
+plt.tight_layout()
+
+
+# ============================================================
+# GRAPH 6: THROUGHPUT COMPARISON
+# ============================================================
+
+throughputs = [results[p]["throughput"] for p in ERROR_RATES]
+
+plt.figure(figsize=(8, 5))
+plt.bar(labels, throughputs)
+
+plt.xlabel("Packet Error Rate")
+plt.ylabel("Throughput (packets/second)")
+plt.title("Stop-and-Wait ARQ: Effective Packet Throughput")
+plt.grid(axis="y", alpha=0.3)
+
+for i, value in enumerate(throughputs):
+    plt.text(i, value + 0.02, f"{value:.3f}", ha="center")
+
+plt.tight_layout()
+
+
+# ============================================================
+# SAVE CSV RESULTS
+# ============================================================
+
+for per, r in results.items():
+    filename = f"StopAndWait_PER_{int(per*100)}.csv"
+    r["data"].to_csv(filename, index=False)
+    print(f"Saved: {filename}")
+
+
+# ============================================================
+# SHOW ALL GRAPHS
+# ============================================================
+
+plt.show()
+
+print("\nSimulation completed successfully.")

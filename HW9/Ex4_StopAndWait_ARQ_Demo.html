@@ -1,0 +1,82 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stop-and-Wait ARQ | Interactive Demo</title><style>
+:root{--paper:#e9eeed;--grid:#d3dcda;--panel:#fbfcfb;--ink:#1c2a4f;--muted:#5d6b86;--line:#c5d0cd;--data:#0e8a8c;--ack:#6a4fb3;--err:#d9453d;--accent:#1c2a4f;--accent-ink:#fff;--soft:#eef3f2;--logbg:#16213f;--logfg:#d9e4f2}
+@media (prefers-color-scheme:dark){:root{--paper:#121a2e;--grid:#1b2540;--panel:#192341;--ink:#e3eaf6;--muted:#97a6c4;--line:#2d3a5c;--data:#3cc2c4;--ack:#a592f0;--err:#ff7a70;--accent:#3cc2c4;--accent-ink:#0c1630;--soft:#1f2b4d;--logbg:#0c1428;--logfg:#cfdcf0}}
+*{box-sizing:border-box}
+body{margin:0;padding:22px;font-family:"Trebuchet MS","Segoe UI",Tahoma,Arial,sans-serif;color:var(--ink);background-color:var(--paper);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:28px 28px}
+.shell{max-width:1280px;margin:auto}
+header{margin-bottom:18px;border-left:6px solid var(--accent);padding-left:14px}
+h1{margin:0;font-family:Georgia,"Times New Roman",serif;font-size:30px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted);margin:4px 0 0;font-size:14px}
+.layout{display:grid;grid-template-columns:320px minmax(0,1fr);gap:18px;align-items:start}
+.panel{background:var(--panel);border:1.5px solid var(--line);border-radius:6px;padding:18px;margin-bottom:16px}
+.side{position:sticky;top:16px}
+.side h2,.panel h2{margin:0 0 14px;font-family:Georgia,serif;font-size:17px}
+.controls{display:grid;grid-template-columns:1fr;gap:12px}
+label{font-size:13px;font-weight:700;color:var(--ink);display:block}
+input,select{width:100%;margin-top:5px;padding:9px 10px;border:1.5px solid var(--line);border-radius:4px;font:inherit;font-weight:400;background:var(--soft);color:var(--ink)}
+input:focus,select:focus,button:focus-visible{outline:2.5px solid var(--data);outline-offset:1px}
+.buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+button{border:1.5px solid var(--line);border-radius:4px;padding:10px 12px;font:inherit;font-weight:700;cursor:pointer;background:var(--soft);color:var(--ink)}
+button:hover:not(:disabled){border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);grid-column:1/-1}
+button:disabled{opacity:.4;cursor:not-allowed}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border:1.5px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel);margin-bottom:16px}
+.stat{padding:14px 16px;border-right:1.5px solid var(--line)}
+.stat:last-child{border-right:0}
+.stat span{display:block;font-size:12px;color:var(--muted)}
+.stat strong{font-family:Georgia,serif;font-size:24px;display:block;margin-top:5px;font-variant-numeric:tabular-nums}
+.diagram{width:100%;height:auto;display:block}
+.legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:6px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.progress{background:var(--soft);border:1.5px solid var(--line);height:14px;border-radius:3px;overflow:hidden}
+.progress>div{background:var(--data);height:100%;width:0%;transition:width .15s}
+.log{height:180px;overflow:auto;background:var(--logbg);color:var(--logfg);border-radius:4px;padding:12px;font:12px/1.6 Consolas,"Courier New",monospace;white-space:pre-wrap}
+.note{color:var(--muted);font-size:13px;line-height:1.6;margin:8px 0 0}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.split .panel{margin-bottom:0}
+canvas{width:100%;height:230px;display:block}
+#status{font-weight:700;margin:0 0 10px;font-size:15px}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+@media(max-width:980px){.layout{grid-template-columns:1fr}.side{position:static}.controls{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:750px){body{padding:12px}.stats{grid-template-columns:repeat(2,1fr)}.stat{border-bottom:1.5px solid var(--line)}.split{grid-template-columns:1fr}.controls{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.progress>div{transition:none}}
+</style></head><body><div class="shell">
+<header><h1>Stop-and-Wait ARQ Simulator</h1><p class="sub">Interactive wireless packet delivery, alternating-bit sequence numbers, Full-Duplex vs Half-Duplex</p></header>
+<div class="layout">
+<aside class="side"><section class="panel"><h2>Parameters</h2><div class="controls">
+<label>D_TA — ACK transmission (ms)<input id="ack" type="number" min="0" step="0.1" value="0.1"></label>
+<label>D_P — one-way propagation (ms)<input id="prop" type="number" min="0" step="1" value="200"></label>
+<label>D_TP — data transmission (ms)<input id="data" type="number" min="0.01" step="0.1" value="1"></label>
+<label>Duplex mode<select id="duplex"><option value="full">Full-Duplex</option><option value="half">Half-Duplex</option></select></label>
+<label>Packet error probability<input id="per" type="number" min="0" max="0.99" step="0.01" value="0.05"></label>
+<label>Packets to deliver<input id="count" type="number" min="1" max="100000" step="1" value="1000"></label>
+<label>Half-Duplex switching delay (ms)<input id="switch" type="number" min="0" step="0.1" value="1"></label>
+<label>Animation speed<select id="speed"><option value="1">1× (slow)</option><option value="3">3×</option><option value="10" selected>10×</option><option value="30">30×</option><option value="100">100×</option></select></label>
+</div><div class="buttons"><button class="primary" id="start">▶ Start</button><button id="pause" disabled>Ⅱ Pause</button><button id="step">Step one attempt</button><button id="reset">↺ Reset</button><button id="export">Export CSV</button></div></section></aside>
+<main>
+<section class="stats"><div class="stat"><span>Delivered packets</span><strong id="delivered">0</strong></div><div class="stat"><span>Transmission attempts</span><strong id="attempts">0</strong></div><div class="stat"><span>Retransmissions</span><strong id="retries">0</strong></div><div class="stat"><span>Elapsed simulated time</span><strong id="time">0.000 s</strong></div><div class="stat"><span>Goodput</span><strong id="throughput">0.00 pkt/s</strong></div></section>
+<section class="panel"><p id="status">Ready — press Start or Step one attempt</p><svg class="diagram" viewBox="0 0 900 240" aria-label="Animated packet transfer between sender and receiver"><rect x="25" y="58" width="170" height="112" rx="6" fill="var(--soft)" stroke="var(--data)" stroke-width="2.5"/><rect x="705" y="58" width="170" height="112" rx="6" fill="var(--soft)" stroke="var(--ack)" stroke-width="2.5"/><text x="110" y="98" text-anchor="middle" font-size="21" font-weight="700" font-family="Georgia,serif" fill="var(--ink)">SENDER</text><text x="790" y="98" text-anchor="middle" font-size="21" font-weight="700" font-family="Georgia,serif" fill="var(--ink)">RECEIVER</text><text id="sendSeq" x="110" y="128" text-anchor="middle" font-size="15" fill="var(--muted)">Sequence: 0</text><text id="recvSeq" x="790" y="128" text-anchor="middle" font-size="15" fill="var(--muted)">Expecting: 0</text><line x1="196" y1="90" x2="703" y2="90" stroke="var(--line)" stroke-width="3" stroke-dasharray="8 7"/><line x1="196" y1="145" x2="703" y2="145" stroke="var(--line)" stroke-width="3" stroke-dasharray="8 7"/><text x="450" y="45" text-anchor="middle" font-size="15" fill="var(--muted)">DATA →</text><text x="450" y="189" text-anchor="middle" font-size="15" fill="var(--muted)">← ACK</text><g id="packet" style="display:none"><rect id="packetRect" x="200" y="68" width="70" height="43" rx="4" fill="#0e8a8c"/><text id="packetText" x="235" y="95" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">DATA 0</text></g><text id="eventLabel" x="450" y="224" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">Waiting</text></svg><div class="legend"><span><i class="dot" style="background:var(--data)"></i>Data packet</span><span><i class="dot" style="background:var(--ack)"></i>ACK</span><span><i class="dot" style="background:var(--err)"></i>Corrupted packet / timeout</span></div><p class="note">Animation is slowed down or accelerated for viewing. The elapsed time counter always uses the configured simulated delays.</p></section>
+<section class="panel"><div class="row"><strong>Delivery progress</strong><span id="pct">0%</span></div><div class="progress" style="margin:12px 0"><div id="bar"></div></div><canvas id="chart" width="1000" height="220"></canvas></section>
+<div class="split"><section class="panel"><strong>Recent events</strong><div id="log" class="log" style="margin-top:12px"></div></section><section class="panel"><strong>Model assumptions</strong><p class="note">Each attempt sends one data packet, waits for propagation and an ACK, and repeats the same sequence number if the data packet is corrupted. ACKs are assumed error-free. Packet errors are independent.</p><p class="note">The half-duplex model adds two configurable radio-direction switching delays per attempt. With switching delay set to zero, both duplex modes have identical timing under ordinary Stop-and-Wait.</p><p class="note">The animation represents packet and ACK movement; it is not a physical-layer waveform simulation. Failed attempts consume a complete nominal round trip as a simplified timeout assumption.</p></section></div>
+</main></div></div>
+<script>
+const $=id=>document.getElementById(id);let s=null,timer=null,phase=0,phaseStart=0,animDuration=250,active=null,history=[];
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function config(){let v={ack:+$('ack').value,prop:+$('prop').value,data:+$('data').value,per:+$('per').value,count:+$('count').value,sw:+$('switch').value,duplex:$('duplex').value,speed:+$('speed').value};if(!Number.isInteger(v.count)||v.count<1||v.count>100000||v.per<0||v.per>=1||!Number.isFinite(v.per)||[v.ack,v.prop,v.data,v.sw].some(x=>!Number.isFinite(x)||x<0)||v.data<=0){alert('Check input values: packets 1–100000, error probability 0–0.99, and nonnegative delays (data duration > 0).');return null}return v}
+function init(){let c=config();if(!c)return false;s={c,delivered:0,attempts:0,retries:0,time:0,seq:0,attemptOnPacket:0,records:[]};history=[[0,0]];active=null;phase=0;render();draw();$('log').textContent='Simulation ready.\n';return true}
+function log(msg){let el=$('log');el.textContent+=msg+'\n';if(el.textContent.length>16000)el.textContent=el.textContent.slice(-12000);el.scrollTop=el.scrollHeight}
+function attempt(){if(!s||s.delivered>=s.c.count)return false;let c=s.c;s.attemptOnPacket++;s.attempts++;if(s.attemptOnPacket>1)s.retries++;let lost=Math.random()<c.per;let duration=(c.data+2*c.prop+c.ack+(c.duplex==='half'?2*c.sw:0))/1000;s.time+=duration;let packet=s.delivered+1,seq=s.seq;let rec={packet,seq,attempt:s.attemptOnPacket,lost,time:s.time,duration};s.records.push(rec);if(!lost){s.delivered++;s.seq=1-s.seq;s.attemptOnPacket=0}history.push([s.time,s.delivered]);active=rec;render();draw();log('t='+rec.time.toFixed(3)+'s | DATA #'+packet+' seq='+seq+' attempt='+rec.attempt+' → '+(lost?'ERROR / retransmit':'ACK '+seq+' / delivered'));return true}
+function render(){if(!s)return;$('delivered').textContent=s.delivered+' / '+s.c.count;$('attempts').textContent=s.attempts;$('retries').textContent=s.retries;$('time').textContent=s.time.toFixed(3)+' s';$('throughput').textContent=(s.time?s.delivered/s.time:0).toFixed(2)+' pkt/s';let p=100*s.delivered/s.c.count;$('pct').textContent=p.toFixed(1)+'%';$('bar').style.width=p+'%';$('sendSeq').textContent='Sequence: '+s.seq;$('recvSeq').textContent='Expecting: '+s.seq;$('status').textContent=s.delivered>=s.c.count?'Completed: all '+s.c.count+' packets delivered':('Packet '+(s.delivered+1)+' / '+s.c.count+' | '+(s.c.duplex==='full'?'Full-Duplex':'Half-Duplex'));}
+function draw(){let cv=$('chart'),ctx=cv.getContext('2d'),w=cv.width,h=cv.height;ctx.clearRect(0,0,w,h);ctx.strokeStyle=css('--line');ctx.lineWidth=1;for(let i=0;i<=4;i++){let y=12+(h-37)*i/4;ctx.beginPath();ctx.moveTo(45,y);ctx.lineTo(w-15,y);ctx.stroke();ctx.fillStyle=css('--muted');ctx.font='12px Arial';ctx.fillText(String(Math.round((s?s.c.count:1000)*(4-i)/4)),4,y+4)}ctx.fillText('Time (s)',w-75,h-3);if(!s||history.length<2)return;let xmax=Math.max(s.time,.001),ymax=s.c.count;ctx.strokeStyle=css('--data');ctx.lineWidth=2.5;ctx.beginPath();history.forEach(([t,n],i)=>{let x=45+t/xmax*(w-65),y=12+(1-n/ymax)*(h-37);i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()}
+function showPacket(f,rec){let g=$('packet');if(!rec){g.style.display='none';return}g.style.display='';let isAck=f>=.60&&!rec.lost,isErr=f>=.55&&rec.lost;let t=isAck?(f-.60)/.35:Math.min(f/.55,1);t=Math.max(0,Math.min(1,t));let x=isAck?625-425*t:200+425*t;let y=isAck?124:68;$('packetRect').setAttribute('x',x);$('packetRect').setAttribute('y',y);$('packetRect').setAttribute('fill',isErr?'#d9453d':isAck?'#6a4fb3':'#0e8a8c');$('packetText').setAttribute('x',x+35);$('packetText').setAttribute('y',y+27);$('packetText').textContent=isErr?'ERROR':isAck?'ACK '+rec.seq:'DATA '+rec.seq;$('eventLabel').textContent=isErr?'Corrupted packet — sender will retransmit':isAck?'ACK returns to sender':'Transmitting packet #'+rec.packet}
+function tick(){if(!s)return;let now=performance.now();let f=Math.min(1,(now-phaseStart)/animDuration);showPacket(f,active);if(f>=1){if(s.delivered>=s.c.count){stop();showPacket(1,active);return}attempt();phaseStart=now;animDuration=Math.max(60,1100/s.c.speed)}}
+function stop(){if(timer){clearInterval(timer);timer=null}$('start').disabled=false;$('pause').disabled=true;$('pause').textContent='Ⅱ Pause'}
+$('start').onclick=()=>{if(!s&&!init())return;if(s.delivered>=s.c.count){if(!init())return}if(!active)attempt();phaseStart=performance.now();animDuration=Math.max(60,1100/s.c.speed);stop();timer=setInterval(tick,25);$('start').disabled=true;$('pause').disabled=false};
+$('pause').onclick=()=>{if(timer){clearInterval(timer);timer=null;$('pause').textContent='▶ Resume';$('start').disabled=false;$('pause').disabled=true}};
+$('step').onclick=()=>{stop();if(!s&&!init())return;if(s.delivered>=s.c.count)return;attempt();showPacket(1,active)};
+$('reset').onclick=()=>{stop();init();showPacket(0,null);$('eventLabel').textContent='Waiting'};
+$('export').onclick=()=>{if(!s||!s.records.length){alert('Run at least one attempt first.');return}let csv='packet,sequence,attempt,error,elapsed_seconds,attempt_duration_seconds\n'+s.records.map(r=>[r.packet,r.seq,r.attempt,Number(r.lost),r.time.toFixed(6),r.duration.toFixed(6)].join(',')).join('\n');let blob=new Blob([csv],{type:'text/csv'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='StopAndWait_ARQ_Results.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+['ack','prop','data','per','count','switch','duplex'].forEach(id=>$(id).addEventListener('change',()=>{stop();init();showPacket(0,null)}));
+window.matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>draw());
+init();
+</script></body></html>
